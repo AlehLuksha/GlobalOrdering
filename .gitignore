@@ -1,0 +1,11 @@
+bin/
+obj/
+.vs/
+*.user
+local.settings.json
+.vscode/
+appsettings.Development.json
+__blobstorage__
+__queuestorage__
+__azurite_db*__.json
+.python_packages/

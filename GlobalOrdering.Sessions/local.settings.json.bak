@@ -1,0 +1,14 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "AzureWebJobsStorage": "UseDevelopmentStorage=true",
+    "FUNCTIONS_WORKER_RUNTIME": "dotnet-isolated",
+    "ServiceBusConnection": "<your-connection-string>",
+    "TopicName": "bench-input",
+    "SubscriptionName": "bench-input-sub",
+    "OrderPropertyName": "OrderNum",
+    "OutputTopicName": "bench-output",
+    "MissingOrderTimeoutSeconds": "60",
+    "MaxBatchSize": "200"
+  }
+}

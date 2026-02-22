@@ -1,0 +1,18 @@
+{
+  "version": "2.0",
+  "logging": {
+    "logLevel": {
+      "default": "Information",
+      "Host.Results": "Error",
+      "Function": "Information"
+    }
+  },
+  "functionTimeout": "00:05:00",
+  "extensions": {
+    "serviceBus": {
+      "prefetchCount": 0,
+      "maxConcurrentCalls": 1,
+      "maxMessageBatchSize": 100
+    }
+  }
+}
