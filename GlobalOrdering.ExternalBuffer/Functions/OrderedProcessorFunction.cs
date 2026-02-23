@@ -2,7 +2,7 @@ using Microsoft.Azure.Functions.Worker;
 using Microsoft.Extensions.Logging;
 using GlobalOrdering.ExternalBuffer.Services;
 
-namespace GlobalOrdering.ExternalBuffer;
+namespace GlobalOrdering.ExternalBuffer.Functions;
 
 public class OrderedProcessorFunction
 {
@@ -16,14 +16,14 @@ public class OrderedProcessorFunction
     }
 
     [Function("Ingest")]
-    public async Task Ingest([TimerTrigger("0 */1 * * * *")] TimerInfo _, CancellationToken ct)
+    public async Task Ingest([TimerTrigger("*/10 * * * * *")] TimerInfo _, CancellationToken ct)
     {
         _logger.LogInformation("Ingest at {Time}", DateTime.UtcNow);
         await _processor.IngestFromSubscriptionAsync(ct).ConfigureAwait(false);
     }
 
     [Function("Drain")]
-    public async Task Drain([TimerTrigger("0 */1 * * * *")] TimerInfo _, CancellationToken ct)
+    public async Task Drain([TimerTrigger("*/10 * * * * *")] TimerInfo _, CancellationToken ct)
     {
         _logger.LogInformation("Drain at {Time}", DateTime.UtcNow);
         await _processor.DrainTableToOutputAsync(ct).ConfigureAwait(false);

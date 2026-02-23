@@ -133,6 +133,15 @@ public class SessionOrderedMessageProcessor
         return false;
     }
 
+    private static string GetSequenceKey(ServiceBusReceivedMessage message, string? sequencePropertyName)
+    {
+        if (!string.IsNullOrEmpty(sequencePropertyName) &&
+            message.ApplicationProperties.TryGetValue(sequencePropertyName, out var propVal) &&
+            propVal != null)
+            return propVal.ToString() ?? "";
+        return message.SessionId ?? "";
+    }
+
     private async Task DeadLetterAsync(ServiceBusReceiver receiver, ServiceBusReceivedMessage message, string orderPropertyName, CancellationToken ct)
     {
         try
@@ -141,12 +150,12 @@ public class SessionOrderedMessageProcessor
                 message,
                 "InvalidOrderNum",
                 $"Missing or invalid '{orderPropertyName}'.",
-                cancellationToken).ConfigureAwait(false);
+                ct).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "DeadLetter failed for {MessageId}. Abandoning.", message.MessageId);
-            await receiver.AbandonMessageAsync(message, ct).ConfigureAwait(false);
+            await receiver.AbandonMessageAsync(message, null, ct).ConfigureAwait(false);
         }
     }
 
@@ -158,13 +167,13 @@ public class SessionOrderedMessageProcessor
                 message.ApplicationProperties.GetValueOrDefault(_options.OrderPropertyName),
                 message.MessageId,
                 GetSequenceKey(message, _options.SequenceKeyPropertyName));
-            await ProcessMessageAsync(message, outputSender, cancellationToken).ConfigureAwait(false);
+            await ProcessMessageAsync(message, outputSender, ct).ConfigureAwait(false);
             await receiver.CompleteMessageAsync(message, ct).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Process failed for {MessageId}. Abandoning.", message.MessageId);
-            await receiver.AbandonMessageAsync(message, ct).ConfigureAwait(false);
+            await receiver.AbandonMessageAsync(message, null, ct).ConfigureAwait(false);
         }
     }
 

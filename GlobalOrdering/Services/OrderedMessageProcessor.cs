@@ -191,7 +191,7 @@ public class OrderedMessageProcessor
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error sending message {MessageId} to DLQ. Abandoning.", message.MessageId);
-            await receiver.AbandonMessageAsync(message, cancellationToken).ConfigureAwait(false);
+            await receiver.AbandonMessageAsync(message, null, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -209,7 +209,7 @@ public class OrderedMessageProcessor
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error processing message {MessageId}. Abandoning.", message.MessageId);
-            await receiver.AbandonMessageAsync(message, cancellationToken).ConfigureAwait(false);
+            await receiver.AbandonMessageAsync(message, null, cancellationToken).ConfigureAwait(false);
         }
     }
 

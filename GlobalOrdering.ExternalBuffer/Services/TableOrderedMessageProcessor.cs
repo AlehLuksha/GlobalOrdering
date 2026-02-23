@@ -29,11 +29,15 @@ public class TableOrderedMessageProcessor
         _logger = logger;
     }
 
-    private TableClient GetTableClient()
+    private async Task<TableClient> GetTableClientAsync()
     {
         if (string.IsNullOrEmpty(_options.TableStorageConnectionString))
             throw new InvalidOperationException("TableStorageConnectionString is not set.");
-        return new TableClient(_options.TableStorageConnectionString, _options.TableName);
+        
+        // Создать таблицу в случае, если она не существует
+        var table = new TableClient(_options.TableStorageConnectionString, _options.TableName);
+        await table.CreateIfNotExistsAsync().ConfigureAwait(false);
+        return table;
     }
 
     /// <summary>Фаза 1: принять сообщения из подписки и записать в таблицу.</summary>
@@ -42,7 +46,7 @@ public class TableOrderedMessageProcessor
         if (string.IsNullOrEmpty(_options.TopicName) || string.IsNullOrEmpty(_options.SubscriptionName))
             return;
 
-        var table = GetTableClient();
+        var table = await GetTableClientAsync();
         var receiver = _sbClient.CreateReceiver(_options.TopicName, _options.SubscriptionName, new ServiceBusReceiverOptions { ReceiveMode = ServiceBusReceiveMode.PeekLock });
         var orderProp = _options.OrderPropertyName;
         var seqProp = _options.SequenceKeyPropertyName;
@@ -60,7 +64,7 @@ public class TableOrderedMessageProcessor
                 var sequenceKey = GetSequenceKey(msg, seqProp);
                 if (string.IsNullOrEmpty(sequenceKey))
                 {
-                    await receiver.AbandonMessageAsync(msg, cancellationToken).ConfigureAwait(false);
+                    await receiver.AbandonMessageAsync(msg, null, cancellationToken).ConfigureAwait(false);
                     continue;
                 }
                 var rowKey = orderNum.ToString("D20");
@@ -96,7 +100,7 @@ public class TableOrderedMessageProcessor
         if (string.IsNullOrEmpty(_options.OutputTopicName))
             return;
 
-        var table = GetTableClient();
+        var table = await GetTableClientAsync();
         var sender = _sbClient.CreateSender(_options.OutputTopicName);
         var orderProp = _options.OrderPropertyName;
 
@@ -106,16 +110,21 @@ public class TableOrderedMessageProcessor
             foreach (var partitionKey in partitionKeys)
             {
                 if (!_nextExpectedBySequence.TryGetValue(partitionKey, out var nextExpected))
-                    _nextExpectedBySequence[partitionKey] = 0;
+                {
+                    var minInTable = await GetMinOrderNumForPartitionAsync(table, partitionKey, cancellationToken).ConfigureAwait(false);
+                    if (minInTable == null)
+                        continue;
+                    nextExpected = minInTable.Value;
+                    _nextExpectedBySequence[partitionKey] = nextExpected;
+                }
 
                 var rowKeyMin = nextExpected.ToString("D20");
                 var filter = $"PartitionKey eq '{partitionKey}' and RowKey ge '{rowKeyMin}'";
                 var batch = new List<TableEntity>();
-                await foreach (var entity in table.QueryAsync<TableEntity>(filter, cancellationToken: cancellationToken))
+                var drainBatchSize = _options.MaxBatchSize;
+                await foreach (var entity in table.QueryAsync<TableEntity>(filter, drainBatchSize, null, cancellationToken))
                 {
                     batch.Add(entity);
-                    if (batch.Count >= 100)
-                        break;
                 }
                 if (batch.Count == 0) continue;
 
@@ -142,6 +151,14 @@ public class TableOrderedMessageProcessor
         {
             await sender.DisposeAsync().ConfigureAwait(false);
         }
+    }
+
+    /// <summary>После перезапуска приложения _nextExpectedBySequence пуст; берём минимальный OrderNum по партиции из таблицы. Результаты запроса возвращаются упорядоченными по RowKey, поэтому достаточно первой записи.</summary>
+    private static async Task<long?> GetMinOrderNumForPartitionAsync(TableClient table, string partitionKey, CancellationToken ct)
+    {
+        await foreach (var entity in table.QueryAsync<TableEntity>($"PartitionKey eq '{partitionKey}'", 1, new[] { "RowKey" }, ct))
+            return long.TryParse(entity.RowKey, out var orderNum) ? orderNum : null;
+        return null;
     }
 
     private static async Task<List<string>> GetPartitionKeysAsync(TableClient table, CancellationToken ct)

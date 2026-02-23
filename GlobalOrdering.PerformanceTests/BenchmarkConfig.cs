@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Configuration.EnvironmentVariables;
 
 namespace GlobalOrdering.PerformanceTests;
 
@@ -17,6 +18,8 @@ public class BenchmarkConfig
 
     public string ServiceBusConnection { get; set; } = GetString("ServiceBusConnection", Environment.GetEnvironmentVariable("ServiceBusConnection") ?? "");
     public string InputTopicName { get; set; } = GetString("InputTopicName", "bench-input");
+    public string InputSubscriptionName { get; set; } = GetString("InputSubscriptionName", "bench-input-sub");
+    public bool InputSubscriptionRequiresSession { get; set; } = GetBool("InputSubscriptionRequiresSession", true);
     public string OutputTopicName { get; set; } = GetString("OutputTopicName", "bench-output");
     public string OutputSubscriptionName { get; set; } = GetString("OutputSubscriptionName", "bench-output-sub");
     public string OrderPropertyName { get; set; } = GetString("OrderPropertyName", "OrderNum");
@@ -36,5 +39,11 @@ public class BenchmarkConfig
     {
         var value = Section[key] ?? Environment.GetEnvironmentVariable(key);
         return int.TryParse(value, out var n) ? n : defaultValue;
+    }
+
+    private static bool GetBool(string key, bool defaultValue)
+    {
+        var value = Section[key] ?? Environment.GetEnvironmentVariable(key);
+        return bool.TryParse(value, out var b) ? b : defaultValue;
     }
 }
